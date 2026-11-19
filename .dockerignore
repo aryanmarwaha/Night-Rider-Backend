@@ -1,0 +1,15 @@
+# Keep the build context small and never send secrets or local state into the image.
+env
+.env
+.env.*
+.git
+.gradle
+.idea
+.kotlin
+build
+**/build
+out
+_pre_auth_backup
+local.properties
+*.iml
+docs
