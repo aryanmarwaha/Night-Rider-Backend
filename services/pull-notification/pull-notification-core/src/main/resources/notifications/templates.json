@@ -1,0 +1,34 @@
+[
+  {
+    "key": "generic.welcome",
+    "type": "GENERIC",
+    "icon": "BELL",
+    "deepLink": "theriders://profile/edit",
+    "badgeTargets": ["PROFILE"],
+    "alsoPush": false,
+    "ttlDays": 90,
+    "texts": {
+      "en": {
+        "title": "Welcome to The Riders",
+        "body": "Set up your profile and add your bike so your crew knows what you ride.",
+        "actionLabel": "Set up profile"
+      }
+    }
+  },
+  {
+    "key": "generic.announcement",
+    "type": "GENERIC",
+    "icon": "BELL",
+    "deepLink": "{link}",
+    "badgeTargets": ["HOME"],
+    "alsoPush": true,
+    "ttlDays": 90,
+    "texts": {
+      "en": {
+        "title": "{title}",
+        "body": "{body}",
+        "actionLabel": "{actionLabel}"
+      }
+    }
+  }
+]
