@@ -12,6 +12,7 @@ import java.util.UUID;
  *
  * @param displayPictureUrl short-lived presigned URL of the logo (null if none)
  * @param lastMessage       null if no message was sent yet
+ * @param mutedUntil        the viewer muted pushes for this chat until then (null or past = not muted)
  */
 public record ConversationView(
         UUID id,
@@ -24,6 +25,7 @@ public record ConversationView(
         UUID createdBy,
         long memberCount,
         ConversationRole myRole,
+        Instant mutedUntil,
         long unreadCount,
         List<UUID> pinnedMessageIds,
         MessageView lastMessage,

@@ -21,8 +21,8 @@ import in.theriders.chat.core.persistence.repository.ConversationRepository;
 import in.theriders.chat.core.persistence.repository.MessageRepository;
 import in.theriders.chat.core.service.ChatPresence;
 import in.theriders.media.api.service.MediaStorageService;
-import in.theriders.notification.api.model.PushMessage;
-import in.theriders.notification.api.service.PushNotificationService;
+import in.theriders.pushnotification.api.model.PushMessage;
+import in.theriders.pushnotification.api.service.PushNotificationService;
 import in.theriders.user.api.model.UserPublicProfile;
 import in.theriders.user.api.service.UserLookupService;
 import java.time.Clock;
@@ -168,7 +168,8 @@ class ChatRealtimeDispatcher {
                 conversation.getTitle(),
                 body,
                 Map.of("conversationId", conversation.getId().toString(), "messageId", view.id().toString()),
-                conversation.getId().toString());
+                conversation.getId().toString(),
+                "New message");
     }
 
     private static String truncate(String text) {

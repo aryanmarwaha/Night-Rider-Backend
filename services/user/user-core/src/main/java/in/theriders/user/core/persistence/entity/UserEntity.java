@@ -53,6 +53,23 @@ public class UserEntity {
     @Column(name = "last_name", length = 50)
     private String lastName;
 
+    /** Public handle, always stored lower-case (so the unique constraint is case-insensitive). Optional. */
+    @Column(name = "username", unique = true, length = 20)
+    private String username;
+
+    @Column(name = "bio", length = 160)
+    private String bio;
+
+    @Column(name = "home_city", length = 60)
+    private String homeCity;
+
+    /** Media keys (never URLs); read URLs are presigned per response. */
+    @Column(name = "avatar_key", length = 300)
+    private String avatarKey;
+
+    @Column(name = "cover_key", length = 300)
+    private String coverKey;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private UserStatus status = UserStatus.ACTIVE;

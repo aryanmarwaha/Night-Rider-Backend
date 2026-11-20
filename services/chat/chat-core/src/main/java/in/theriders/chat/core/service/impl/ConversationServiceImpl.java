@@ -116,7 +116,7 @@ public class ConversationServiceImpl implements ConversationService, Conversatio
             throw new ChatErrors.InvalidMembersException();
         }
         ConversationEntity conversation = newConversation(userId, command.title(), command.description(), memberIds);
-        return view(conversation, ConversationRole.OWNER, memberIds.size() + 1L, 0, null);
+        return view(conversation, ConversationRole.OWNER, null, memberIds.size() + 1L, 0, null);
     }
 
     @Override
@@ -145,7 +145,7 @@ public class ConversationServiceImpl implements ConversationService, Conversatio
 
         return page.map(row -> {
             ConversationEntity conversation = row.getConversation();
-            return view(conversation, row.getRole(),
+            return view(conversation, row.getRole(), row.getMutedUntil(),
                     memberCounts.getOrDefault(conversation.getId(), 0L),
                     unreadCounts.getOrDefault(conversation.getId(), 0L),
                     conversation.getLastMessageId() == null ? null : lastMessages.get(conversation.getLastMessageId()));
@@ -255,7 +255,7 @@ public class ConversationServiceImpl implements ConversationService, Conversatio
                 : messages.findById(conversation.getLastMessageId())
                         .map(message -> messageViews.toView(message, me.getUserId()))
                         .orElse(null);
-        return view(conversation, me.getRole(), memberCount, unread, last);
+        return view(conversation, me.getRole(), me.getMutedUntil(), memberCount, unread, last);
     }
 
     private Map<UUID, MessageView> lastMessages(List<ConversationMemberEntity> rows, UUID viewerId) {
@@ -268,7 +268,8 @@ public class ConversationServiceImpl implements ConversationService, Conversatio
                 .collect(Collectors.toMap(MessageView::id, Function.identity()));
     }
 
-    private ConversationView view(ConversationEntity conversation, ConversationRole myRole, long memberCount, long unread,
+    private ConversationView view(ConversationEntity conversation, ConversationRole myRole, Instant mutedUntil,
+                                  long memberCount, long unread,
                                   MessageView lastMessage) {
         return new ConversationView(
                 conversation.getId(),
@@ -281,6 +282,7 @@ public class ConversationServiceImpl implements ConversationService, Conversatio
                 conversation.getCreatedBy(),
                 memberCount,
                 myRole,
+                mutedUntil,
                 unread,
                 conversation.pinnedMessageIds(),
                 lastMessage,

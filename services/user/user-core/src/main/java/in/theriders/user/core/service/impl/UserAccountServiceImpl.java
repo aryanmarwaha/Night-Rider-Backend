@@ -1,6 +1,7 @@
 package in.theriders.user.core.service.impl;
 
 import in.theriders.user.api.model.RegisterUserCommand;
+import in.theriders.user.api.event.UserRegisteredEvent;
 import in.theriders.user.api.model.UserAccount;
 import in.theriders.user.api.model.UserAlreadyExistsException;
 import in.theriders.user.api.model.UserPublicProfile;
@@ -20,6 +21,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -32,10 +34,12 @@ public class UserAccountServiceImpl implements UserLookupService, UserRegistrati
     private static final int MAX_NAME_LENGTH = 50;
 
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public UserAccountServiceImpl(UserRepository userRepository, Clock clock) {
+    public UserAccountServiceImpl(UserRepository userRepository, ApplicationEventPublisher events, Clock clock) {
         this.userRepository = userRepository;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -99,6 +103,7 @@ public class UserAccountServiceImpl implements UserLookupService, UserRegistrati
             // The database constraint is the source of truth; the pre-checks above are only a fast path.
             throw new UserAlreadyExistsException();
         }
+        events.publishEvent(new UserRegisteredEvent(saved.getId()));
         log.info("users.registered userId={}", saved.getId());
         return toAccount(saved);
     }

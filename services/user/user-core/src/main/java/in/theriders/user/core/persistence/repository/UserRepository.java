@@ -18,6 +18,9 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
     Optional<UserEntity> findByPhoneNumber(String phoneNumber);
 
+    /** {@code username} must already be lower-case. */
+    boolean existsByUsernameAndIdNot(String username, UUID excludeId);
+
     /**
      * Active users whose display / first / last name contains {@code pattern} (already lower-case, LIKE-escaped with
      * {@code \\}, wrapped in %), excluding {@code excludeId}. Shortest display names first (closest matches).

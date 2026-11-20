@@ -20,6 +20,7 @@ Reference for the The Riders backend REST API, for the Android app and other cli
    - [5.13 Realtime (WebSocket / STOMP)](#513-realtime-websocket--stomp)
    - [5.14 Push devices (FCM)](#514-push-devices-fcm)
 6. [Ride endpoints](#6-ride-endpoints)
+6a. [In-app notifications](#6a-in-app-notifications)
 7. [Errors](#7-errors)
 8. [Client integration notes](#8-client-integration-notes)
 
@@ -329,6 +330,10 @@ How the account is resolved:
 
 ---
 
+### 2.6b Password status — `GET /api/v1/auth/password` 🔒
+
+**200 OK** → `{ "isPasswordSet": true }`. Settings shows "Change password" or "Set a password".
+
 ### 2.7 Set or change password — `POST /api/v1/auth/set-password`
 
 🔒 Requires `Authorization: Bearer <accessToken>`.
@@ -405,14 +410,24 @@ Base path: `/api/v1/users`. 🔒 **All** user endpoints require `Authorization: 
   "phoneNumber": "+919876543210",
   "emailVerified": true,
   "phoneVerified": true,
+  "verified": true,
   "displayName": "NightOwl",
   "firstName": "Aryan",
   "middleName": null,
   "lastName": "M",
+  "username": "nightowl",
+  "bio": "Sunday sunrise rides.",
+  "homeCity": "Bengaluru",
+  "avatarKey": "users/5b0f…/avatar/3f2a….jpg",
+  "avatarUrl": "https://…presigned…",
+  "coverKey": null,
+  "coverUrl": null,
   "profileComplete": true,
   "memberSince": "2026-10-24T11:58:12Z"
 }
 ```
+
+`verified` = email **or** phone verified. Photo URLs are short-lived; cache images by key.
 
 **Errors:** `401 UNAUTHORIZED`, `404 USER_NOT_FOUND` (account deactivated)
 
@@ -429,7 +444,11 @@ Only these fields can be changed. Omitted or `null` fields are left as they are.
   "displayName": "NightOwl",
   "firstName": "Aryan",
   "middleName": "",
-  "lastName": "M"
+  "lastName": "M",
+  "username": "nightowl",
+  "bio": "Sunday sunrise rides.",
+  "homeCity": "Bengaluru",
+  "avatarKey": "users/5b0f…/avatar/3f2a….jpg"
 }
 ```
 
@@ -439,16 +458,22 @@ Only these fields can be changed. Omitted or `null` fields are left as they are.
 | `firstName` | 1–50 chars after trimming. Can't be cleared. |
 | `middleName` | up to 50 chars. Send `""` to clear. |
 | `lastName` | up to 50 chars. Send `""` to clear. |
+| `username` | 3–20 chars of `a-z 0-9 _ .`, starting and ending with a letter/digit, no `..`; stored lower-case (a leading `@` is dropped). Some names are reserved. Send `""` to clear. |
+| `bio` | up to 160 chars. Send `""` to clear. |
+| `homeCity` | up to 60 chars. Send `""` to clear. |
+| `avatarKey`, `coverKey` | the `mediaKey` from [3.7](#37-profile-photos) after uploading; the old photo is deleted. Remove with `DELETE`. |
 
 **200 OK:** the updated profile, same shape as [Get my profile](#31-get-my-profile--get-apiv1usersme)
 
-**Errors:** `400 VALIDATION_FAILED`, `400 INVALID_PROFILE_FIELD`, `401 UNAUTHORIZED`, `404 USER_NOT_FOUND`
+**Errors:** `400 VALIDATION_FAILED`, `400 INVALID_PROFILE_FIELD`, `400 INVALID_USERNAME`, `409 USERNAME_TAKEN`, `400 INVALID_MEDIA_KEY` / `MEDIA_NOT_FOUND`, `401 UNAUTHORIZED`, `404 USER_NOT_FOUND`
 
 ---
 
 ### 3.3 Delete my account — `DELETE /api/v1/users/me`
 
 Soft delete: the account is deactivated and can no longer sign in. Its email and phone stay reserved. Calling it again on an already deactivated account still returns 204.
+
+After it commits, other services clean up (`UserDeactivatedEvent`): upcoming rides you organize are **cancelled**, upcoming rides you joined or requested are **left**, you **leave every chat** (owner hand-over as usual), and your push devices and notification settings are deleted.
 
 **204 No Content**
 
@@ -468,9 +493,19 @@ Returns only the fields other riders are allowed to see.
 {
   "id": "5b0f6a3e-2c1d-4f7e-9a51-0c6b2f9d8e11",
   "displayName": "NightOwl",
+  "username": "nightowl",
+  "bio": "Sunday sunrise rides.",
+  "homeCity": "Bengaluru",
+  "avatarKey": "users/…/avatar/….jpg",
+  "avatarUrl": "https://…",
+  "coverUrl": null,
+  "verified": true,
+  "primaryVehicle": { "id": "…", "type": "MOTORCYCLE", "make": "Royal Enfield", "model": "Himalayan 450", "year": 2024, "colour": "Kaza Brown", "style": "ADVENTURE", "primary": true },
   "memberSince": "2026-10-24T11:58:12Z"
 }
 ```
+
+Never email or phone. `primaryVehicle` is null with an empty garage. Stats come from [6.13](#613-stats--get-apiv1ridesstatsuserid).
 
 **Errors:** `400` (`userId` isn't a UUID), `401 UNAUTHORIZED`, `404 USER_NOT_FOUND` (missing or deactivated)
 
@@ -481,7 +516,46 @@ For "Add members". Matches active riders whose display, first or last name **con
 - `q`: at least 2 characters after trimming, otherwise the result is an empty list.
 - `limit`: default 20, max 30.
 
-**200 OK** → `[{ "id", "displayName", "memberSince" }]` (public profiles, as 3.4).
+**200 OK** → public profiles as 3.4, without `bio`, `coverUrl` and `primaryVehicle` (null).
+
+### 3.6 Username check — `GET /api/v1/users/username-available?u=`
+
+As-you-type check for Edit profile. **200 OK** → `{ "available": true }` or `{ "available": false, "reason": "INVALID" | "RESERVED" | "TAKEN" }`. Your own current username counts as available.
+
+### 3.7 Profile photos
+
+| Endpoint | Result |
+|---|---|
+| `POST /api/v1/users/me/avatar/upload-url` `{ contentType, sizeBytes }` | upload ticket (see [Image uploads](#image-uploads-presigned-urls)); then `PATCH /users/me { "avatarKey": mediaKey }` |
+| `POST /api/v1/users/me/cover/upload-url` `{ contentType, sizeBytes }` | same, then `PATCH /users/me { "coverKey": mediaKey }` |
+| `DELETE /api/v1/users/me/avatar` / `…/cover` | **200** updated profile |
+
+The app resizes before uploading: avatar ≤ 1024 px, cover ≤ 2048 px.
+
+### 3.8 Garage — `/api/v1/users/me/vehicles`
+
+| Endpoint | Result |
+|---|---|
+| `GET` | **200** `[vehicle]`, primary first |
+| `POST` `{ type, make, model, year?, colour?, style?, primary? }` | **201** vehicle. The first bike is always primary |
+| `PATCH /{vehicleId}` (any subset; `colour: ""` clears; `primary: true` makes it primary) | **200** vehicle |
+| `DELETE /{vehicleId}` | **204**. Removing the primary promotes the oldest remaining bike |
+
+Vehicle: `{ id, type, make, model, year, colour, style, primary }`.
+
+- `type`: `MOTORCYCLE` / `BICYCLE`. `make` ≤ 40, `model` ≤ 60, `colour` ≤ 30 chars; `year` 1950 – next year.
+- `style` must match the type — motorcycle: `STREET`, `SPORT`, `TOURING`, `ADVENTURE`, `CRUISER`, `OFF_ROAD`; bicycle: `ROAD`, `GRAVEL`, `MOUNTAIN`, `CITY`, `E_BIKE`.
+- At most 10 bikes.
+
+**Errors:** `400 INVALID_PROFILE_FIELD`, `404 VEHICLE_NOT_FOUND`, `409 GARAGE_FULL`
+
+### 3.9 Notification settings — `GET` / `PUT /api/v1/users/me/notification-settings`
+
+`{ "chatPush": true, "showPreview": true }` (both default on). `PUT` takes any subset and returns the settings.
+
+- `chatPush: false` → no chat pushes at all.
+- `showPreview: false` → chat pushes say "New message" instead of the text.
+- To silence one chat, mute it ([5.8](#58-members) `PATCH /conversations/{id}/me`).
 
 ---
 
@@ -607,6 +681,7 @@ Pins or unpins a message (at most 10 pins; pinning twice is a no-op). Deleting a
 | `DELETE /api/v1/conversations/{id}/members/{userId}` | owner removes admins/members; admins remove members | **204** |
 | `POST /api/v1/conversations/{id}/leave` | any member | **204**. If the owner leaves, the oldest admin (else the oldest member) becomes owner; when the last member leaves, the conversation is archived |
 | `POST /api/v1/conversations/{id}/read` `{ "lastReadMessageId": "..." }` | any member | **204**. Moves your read marker forward (never back) |
+| `PATCH /api/v1/conversations/{id}/me` `{ "mutedUntil": "2026-12-01T00:00:00Z" }` | any member | **200** `{ mutedUntil }`. No pushes for this chat until then; `null` (or a past time) unmutes. Use a far-future time for "until I turn it on". The conversation object carries your `mutedUntil` |
 
 **Errors:** `400 INVALID_MEMBERS`, `400 INVALID_MEMBER_OPERATION` (changing/removing yourself), `403 NOT_CONVERSATION_ADMIN`, `403 NOT_CONVERSATION_OWNER`, `404 MEMBER_NOT_FOUND`, `409 MEMBER_LIMIT_REACHED` (500 members)
 
@@ -738,6 +813,8 @@ Messages for the same chat share a collapse key. The app builds the notification
 | `DELETE /api/v1/users/me/devices/{token}` | **204**. Call on logout. Removing an unknown token is a no-op |
 
 `platform`: `ANDROID`, `IOS`, `WEB`. Tokens FCM reports as invalid are deleted automatically. **Errors:** `400 VALIDATION_FAILED`
+
+Other FCM data message types (see [6a](#6a-in-app-notifications)): `notification.sync` (silent: refresh the bell) and `notification.new` (show it; carries `title`, `body`, `notificationId`, optional `deepLink`).
 
 ---
 
@@ -913,13 +990,14 @@ If you already created a ride with the same `Idempotency-Key`, nothing new happe
 | `vehicleType` | `BICYCLE` / `MOTORCYCLE` |
 | `status` | default `SCHEDULED` |
 | `conversationId` | all rides linked to that chat, any visibility and status (needs login and membership) |
+| `organizerId` | only that rider's rides (public profile: "Upcoming rides by …") |
 | `cursor`, `limit` | paging (default 20, max 50) |
 
 Without `conversationId` only `PUBLIC` rides are returned. Sorted by `startsAt`, soonest first — with no filters this is the app's **"Upcoming rides"** feed. **200 OK** → `{ items: [ride summary], nextCursor }`. **Errors:** `400 INVALID_SEARCH`, `401 LOGIN_REQUIRED` (`conversationId` without a token), `404 CONVERSATION_NOT_FOUND`
 
 ### 6.3 My rides — `GET /api/v1/rides/mine?role=RIDER&when=UPCOMING`
 
-`role`: `ORGANIZER` (rides you created) or `RIDER` (rides you joined or asked to join; default). `when`: `UPCOMING` (`SCHEDULED`/`ONGOING`, soonest first; default) or `PAST` (`COMPLETED`/`CANCELLED`, latest first). **200 OK** → `{ items: [ride summary], nextCursor }`.
+`role`: `ORGANIZER` (rides you created), `RIDER` (rides you joined or asked to join; default) or `ALL` (both, merged in one order — "My rides → All"). `when`: `UPCOMING` (`SCHEDULED`/`ONGOING`, soonest first; default) or `PAST` (`COMPLETED`/`CANCELLED`, latest first). **200 OK** → `{ items: [ride summary], nextCursor }`.
 
 ### 6.4 Get — `GET /api/v1/rides/{rideId}` 🌐 public
 
@@ -1013,6 +1091,73 @@ Riders you were `JOINED` with on a ride that wasn't cancelled — suggestions fo
 
 Show "Rode *title* with you" for `COMPLETED` rides and "Going on *title*" otherwise.
 
+### 6.13 Stats — `GET /api/v1/rides/stats?userId=`
+
+Profile numbers. Without `userId` you get your own. Only `COMPLETED` rides count, where the rider was `JOINED` (as rider or organizer).
+
+```json
+{
+  "userId": "…",
+  "completedRides": 24,
+  "distanceMeters": 1482000,
+  "crewCount": 31,
+  "upcomingCount": 2,
+  "savedCount": 5,
+  "topCoRider": { "userId": "…", "displayName": "Meera Kapoor", "ridesTogether": 4 }
+}
+```
+
+- `distanceMeters`: sum of those rides' planned route distance.
+- `crewCount`: **different** riders who were `JOINED` on at least one of those completed rides with you. Requested, left or removed riders don't count; riding with someone again doesn't count twice.
+- Your own stats add `upcomingCount` (joined/requested upcoming rides), `savedCount` and `topCoRider` (null when none).
+- Someone else's stats add `ridesTogether` (completed rides you both rode) and omit the own-only fields.
+
+---
+
+## 6a. In-app notifications
+
+Base path `/api/v1/notifications`. 🔒 Login required. The feed behind the bell; text comes from server templates, rendered in the `Accept-Language` language when available (else English).
+
+### Notification object
+
+```json
+{
+  "id": "0193…",
+  "type": "GENERIC",
+  "templateKey": "generic.welcome",
+  "title": "Welcome to The Riders",
+  "body": "Set up your profile and add your bike so your crew knows what you ride.",
+  "actionLabel": "Set up profile",
+  "icon": "BELL",
+  "deepLink": "theriders://profile/edit",
+  "actor": null,
+  "createdAt": "2026-11-20T10:00:00Z",
+  "read": false
+}
+```
+
+- `type`: `GENERIC` for now; treat unknown values like `GENERIC`.
+- `actionLabel`, `deepLink`, `actor` (`{ userId, displayName }`) may be null. Without a `deepLink`, tapping only marks it read.
+- Deep links: `theriders://profile/edit`, `theriders://garage`, `theriders://ride/{rideId}`, `theriders://chat/{conversationId}`, `theriders://notifications`. Ignore unknown ones.
+
+### Badges: `showBadgeOn`
+
+`["BELL", "HOME", "EXPLORE", "RIDES", "CHAT", "PROFILE"]` subset. Show a **dot** (never a number) on each place listed. `BELL` is present whenever something is unread. A tab's dot goes away when the rider opens that tab (call *clear badge*); the bell's only when everything is read.
+
+### Endpoints
+
+| Endpoint | Result |
+|---|---|
+| `GET /notifications?cursor=&limit=` | `{ items: [notification], nextCursor, unreadCount, showBadgeOn }`, newest first (limit default 20, max 50). Expired notifications (after ~90 days) are gone |
+| `GET /notifications/summary` | `{ unreadCount, showBadgeOn }`. Cheap: poll it (app start, every minute in the foreground, on `notification.sync`) |
+| `POST /notifications/{id}/read` | **204**. Idempotent; ids that aren't yours are ignored |
+| `POST /notifications/read-all` | **204** |
+| `POST /notifications/badges/{target}/clear` | **204**. `target` is `HOME`, `EXPLORE`, `RIDES`, `CHAT` or `PROFILE` |
+
+**Errors:** `400 INVALID_CURSOR`, `400 INVALID_BADGE_TARGET` (unknown target or `BELL`), `401 UNAUTHORIZED`
+
+A new rider gets `generic.welcome` right after registering.
+
 ---
 
 ## 7. Errors
@@ -1058,6 +1203,11 @@ Validation errors also include an `errors` array:
 | 400 | `OTP_NOT_REQUESTED` | Resend called before any code was requested |
 | 400 | `GOOGLE_EMAIL_NOT_VERIFIED` | Google account has no verified email (new sign-up) |
 | 400 | `WEAK_PASSWORD` | New password violates the policy |
+| 400 | `INVALID_USERNAME` | Username format or reserved word |
+| 409 | `USERNAME_TAKEN` | Another rider has that username |
+| 404 | `VEHICLE_NOT_FOUND` | Bike isn't in your garage |
+| 409 | `GARAGE_FULL` | Already 10 bikes |
+| 400 | `INVALID_BADGE_TARGET` | Badge target isn't HOME, EXPLORE, RIDES, CHAT or PROFILE |
 | 400 | `INVALID_CURRENT_PASSWORD` | Current password missing or wrong |
 | 400 | `INVALID_PROFILE_FIELD` | Profile field too short or too long |
 | 400 | `INVALID_CURSOR` | Pagination cursor is malformed |

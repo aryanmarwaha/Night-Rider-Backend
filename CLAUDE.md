@@ -33,7 +33,7 @@ docker compose --profile app up --build # Postgres + backend in Docker (multi-st
   |---|---|---|
   | `env/database.env` | `postgresDB` container, app datasource | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (official image names), optional `DB_URL` |
   | `env/identity.env` | identity, platform-web security | `THERIDERS_*_SECRET`, Google client IDs, login variant, TTLs, CORS |
-  | `env/notifications.env` | notification | `MAIL_*`, `THERIDERS_FCM_*` |
+  | `env/notifications.env` | push-notification | `MAIL_*`, `THERIDERS_FCM_*` |
   | `env/media.env` | `minio` container, media | `MINIO_ROOT_USER`/`_PASSWORD` (the app falls back to them), optional `THERIDERS_MEDIA_S3_*` |
 
   Spring: `application.properties` imports `env/database.env`; each service's `config/<service>.properties` imports its own env file (`identity.env`, `notifications.env`, `media.env`) (all `optional:`, so the IDE needs no run-config env vars). Compose gives each container only the files it needs via `env_file` (required; compose.yaml interpolates nothing secret, only host ports). The image never contains them (`.dockerignore` excludes `env/`; no `ARG`/`ENV` for secrets). A new service with settings gets its own `env/<service>.env.example` and imports it from its config file. Never commit `env/*.env` or print their values.
@@ -79,7 +79,7 @@ services/<s>/
     resources/config/<s>.properties the service's settings (imported by application.properties)
 ```
 
-Services: `user`, `notification`, `media`, `identity` (core only), `chat`, `ride` (core only). A service gets an `-api` project only when another service needs it.
+Services: `user`, `push-notification`, `pull-notification`, `media`, `identity` (core only), `chat`, `ride` (core only). Java packages drop the hyphen: `in.theriders.pushnotification.*`, `in.theriders.pullnotification.*`. A service gets an `-api` project only when another service needs it.
 
 **Boundary rules (enforced by `checkServiceBoundaries` in build.gradle.kts — the build fails otherwise):**
 
@@ -105,24 +105,26 @@ Conventions:
 
 | Service | Responsibility | `-api` |
 |---|---|---|
-| `user` | User profile persistence and lifecycle (owns the `users` table) | `UserAccount`, `UserStatus`, `UserLookupService`, `UserRegistrationService` (+`RegisterUserCommand`, `UserAlreadyExistsException`), `UserVerificationService` |
+| `user` | User profile persistence and lifecycle (owns `users`: username, bio, home city, avatar/cover keys; and the garage `user_vehicles`) | `UserAccount`, `UserStatus`, `UserLookupService`, `UserRegistrationService` (+`RegisterUserCommand`, `UserAlreadyExistsException`), `UserVerificationService`; **event** `UserDeactivatedEvent` |
 | `identity` | Login flows, Step 1 token, issuing the access JWT, passwords, OTP, Google sign-in | none (nothing depends on it; contributes its login POSTs as public endpoints) |
-| `notification` | Sending notifications over any channel. Email over SMTP (`spring.mail.*`); SMS is a placeholder that fails until a gateway is added; push via FCM HTTP v1 to registered devices (`user_devices`, `PUT/DELETE /api/v1/users/me/devices`) | `NotificationService`, `Notification` (+`email(...)`/`sms(...)` factories), `NotificationChannel`, `NotificationDeliveryException`, `PushNotificationService` + `PushMessage` |
+| `push-notification` | Delivering messages **outside the app**: email, SMS and push (the name says push, but email and SMS live here too — don't add another service for them). Email over SMTP (`spring.mail.*`); SMS is a placeholder that fails until a gateway is added; push via FCM HTTP v1 to registered devices (`user_devices`, `PUT/DELETE /api/v1/users/me/devices`), honouring `notification_preferences` (chat push on/off, preview text) | `NotificationService`, `Notification` (+`email(...)`/`sms(...)` factories), `NotificationChannel`, `NotificationDeliveryException`, `PushNotificationService` + `PushMessage` |
+| `pull-notification` | The **in-app** notification feed behind the bell: templates (`pull_notification_templates` + `pull_notification_template_texts`, seeded from `pull-notification-core/src/main/resources/notifications/templates.json` on start-up), notifications (`pull_notifications`), read state and the bell/tab dots (`showBadgeOn`). Sends a welcome on `UserRegisteredEvent`, nudges phones over FCM after commit | `PullNotificationService`, `PullNotificationType`, `BadgeTarget`, `PullNotificationTemplates` |
 | `chat` | Conversations, members, messages (`PLAIN_TEXT`, `PLAIN_TEXT_WITH_IMAGES`, `RIDE`, `SYSTEM`), pins, read markers, realtime over STOMP (`/ws`) and chat push | `ConversationService`, `ConversationMembershipService`, `SystemMessageService` (+`CreateConversationCommand`, `ConversationSummary`, `ConversationRole`, `SystemMessageCommand`, `SystemEvent`); **SPI** `RideReferenceResolver` + `RideReference` |
 | `ride` | Rides: route, images, lifecycle (start/complete/cancel), participants, bookmarks, link to a conversation; lists return `RideSummaryView`, detail `RideView` (both batch-load viewer participation, bookmarks and a 3-rider preview per page) | none (implements chat's SPI `RideReferenceResolver`, contributes public endpoints) |
 | `media` | S3-compatible object storage (MinIO locally) via presigned URLs | `MediaStorageService`, `MediaPurpose`, `UploadTicket`, `StoredMedia`, `MediaErrors` |
 | `platform-common` / `platform-web` | Tiny cross-cutting pieces only (not a service): `ApiException`, keyset paging, `TimeOrderedIds` (UUIDv7) / `GlobalExceptionHandler`, `Clock` bean, `CurrentUser`, `PublicEndpoint(sContributor)`, request security | those types |
 
-Dependency direction (core → api): **identity → user, notification**; **chat → user, media, notification** (push); **ride → chat** (incl. SPI)**, user, media**. Never the reverse, and no cycles (Gradle refuses project cycles). `user`, `notification` and `media` depend on nothing but `platform`.
+Dependency direction (core → api): **identity → user, push-notification**; **chat → user, media, push-notification**; **ride → chat** (incl. SPI)**, user, media**; **user → media** (profile photos); **push-notification → user** (listens to `UserDeactivatedEvent`); **pull-notification → user, push-notification** (registration/deletion events, FCM nudge). Any core may use `pull-notification-api` to create in-app notifications. Never the reverse, and no cycles (Gradle refuses project cycles). `media` depends on nothing but `platform`.
 
 - **chat never depends on ride.** RIDE/SYSTEM messages store only `metadata.rideRefId`; ride details are resolved live through the chat-owned SPI `chat.api.spi.RideReferenceResolver` (implemented in ride-core, one batch call per page). No resolver bean → RIDE messages can't be sent and `ride` renders as null. In a service split that implementation becomes an HTTP client.
 - **ride talks to chat only through `chat-api`**, synchronously in the same transaction: create/attach a conversation, sync members as riders join/leave (`addedToConversation` flag), post the `RIDE_LINKED` system message. Several rides may share one conversation (`rides.conversation_id` is not unique).
-- **All image bytes go client ↔ storage directly** (presigned PUT/GET from `media.api.service.MediaStorageService`). Keys are namespaced per purpose and owner (`rides/{id}/images/`, `conversations/{id}/logo/`, `conversations/{id}/messages/`) and `confirm(...)` checks the prefix, so a key can't be reused elsewhere. No other service may use the AWS SDK (only media-core depends on it).
+- **All image bytes go client ↔ storage directly** (presigned PUT/GET from `media.api.service.MediaStorageService`). Keys are namespaced per purpose and owner (`rides/{id}/images/`, `conversations/{id}/logo/`, `conversations/{id}/messages/`, `users/{id}/avatar/`, `users/{id}/cover/`) and `confirm(...)` checks the prefix, so a key can't be reused elsewhere. No other service may use the AWS SDK (only media-core depends on it).
+- **Account deletion fans out by event.** `user-core` publishes `user.api.event.UserDeactivatedEvent` inside the deactivation transaction; ride-core (cancel organized upcoming rides, leave joined ones), chat-core (leave every chat), push-notification-core (delete devices and preferences) and pull-notification-core (delete the feed) clean up in `@TransactionalEventListener(AFTER_COMMIT)` listeners, one transaction per item. In a service split this becomes a broker topic.
 - Message and new-entity ids are UUIDv7 (`TimeOrderedIds`); message paging uses the id as cursor. Keyset queries that compare UUIDs are native SQL.
 - `conversations.last_message_id/last_activity_at` are written with a bulk update (no version bump) and `ConversationEntity` is `@DynamicUpdate`, so busy chats don't cause optimistic-lock conflicts. Ride seats (`participant_count`) deliberately use the `@Version` check.
 
 - **Chat realtime:** STOMP over plain WebSocket at `/ws` (`ChatWebSocketConfig`, simple broker, heart-beats 10 s). `StompAuthInterceptor` validates the access token from the CONNECT `Authorization` header with platform-web's `accessTokenJwtDecoder` bean, allows SUBSCRIBE only to `/user/queue/chat` and SEND only to `/app/**`. Services publish `MessageChangedEvent` / `ConversationChangedEvent` / `MembersChangedEvent` / `ReadMarkerMovedEvent` inside their transaction; `ChatRealtimeDispatcher` fans them out `@TransactionalEventListener(AFTER_COMMIT)` (re-reading in a read-only `TransactionTemplate`) and sends FCM push to offline, unmuted members via `PushNotificationService` (async). Presence is in memory (`ChatPresenceTracker`), so it is per instance; a multi-instance deployment needs a broker relay.
-- **Every notification, on every channel, goes through `notification.api.service.NotificationService`** (email/SMS) **or `PushNotificationService`** (push). No other service may use `JavaMailSender` or an SMS SDK (only notification-core depends on mail). The caller writes the content (e.g. identity's `OtpDispatcherImpl` writes the OTP email/SMS text); the notification service only delivers it.
+- **Every notification, on every channel, goes through `pushnotification.api.service.NotificationService`** (email/SMS), **`PushNotificationService`** (push) **or `pullnotification.api.service.PullNotificationService`** (in-app feed). No other service may use `JavaMailSender` or an SMS SDK (only push-notification-core depends on mail). In-app text lives in templates, never in the calling service: add a template to `templates.json` and call `notify(recipients, key, params, actor, dedupeKey)`. The caller writes the content (e.g. identity's `OtpDispatcherImpl` writes the OTP email/SMS text); the notification service only delivers it.
 - `NotificationService.send(...)` is synchronous and throws `NotificationDeliveryException` on failure, because callers such as OTP need the result immediately.
 - `identity` talks to `user` only through `user-api` (the build enforces it).
 - User creation happens only via `UserRegistrationService.register(...)`, called synchronously during login so the new user id is available to put in the JWT. There is no public "create user" endpoint.
@@ -180,12 +182,12 @@ Request security lives in `platform-web` (`platform.web.security.SecurityConfig`
 - Public endpoints take an optional viewer: `CurrentUser.optionalId(jwt)` (empty for guests); viewer-specific response fields are empty for guests. A token, when sent, is still validated (expired → 401).
 - CORS is closed unless `THERIDERS_CORS_ALLOWED_ORIGINS` is set.
 
-### OTP delivery (via the notification service)
+### OTP delivery (via the push-notification service)
 
 `identity`'s `OtpDispatcherImpl` builds the OTP email (subject + text + HTML) or SMS text and calls `NotificationService.send(...)`. If delivery throws, `OtpServiceImpl` deletes the challenge and the API returns `503 OTP_DELIVERY_FAILED` (or `otpSent=false` on `/identify/send-otp`).
 
 - **Email:** `SmtpEmailSender` (SMTP via `spring.mail.*`). Locally every email lands in Mailpit (http://localhost:8025).
-- **SMS:** `PlaceholderSmsSender` always throws until a gateway is implemented, so phone OTP currently returns `503`. To add one, implement `notification.core.service.SmsSender` and delete the placeholder. There must be no fake "success" sender.
+- **SMS:** `PlaceholderSmsSender` always throws until a gateway is implemented, so phone OTP currently returns `503`. To add one, implement `pushnotification.core.service.SmsSender` and delete the placeholder. There must be no fake "success" sender.
 
 ## Configuration
 
@@ -195,7 +197,8 @@ Configuration is split per service. `src/main/resources/application.properties` 
 |---|---|---|
 | `config/identity.properties` (identity-core) | `theriders.identity.*` | `IdentityProperties` |
 | `config/security.properties` (platform-web) | `theriders.security.*` (access-token validation, CORS) | `SecurityProperties` |
-| `config/notification.properties` (notification-core) | `spring.mail.*`, `theriders.notifications.*` | `NotificationProperties` |
+| `config/push-notification.properties` (push-notification-core) | `spring.mail.*`, `theriders.notifications.*` (prefix kept from before the rename) | `NotificationProperties` |
+| `config/pull-notification.properties` (pull-notification-core) | `theriders.pull-notifications.*` (default locale, page sizes, cleanup cron) | `PullNotificationProperties` |
 | `config/media.properties` (media-core) | `theriders.media.*` | `MediaProperties` |
 | `config/chat.properties` (chat-core) | `theriders.chat.*` | `ChatProperties` |
 | `config/ride.properties` (ride-core) | `theriders.rides.*` | `RidesProperties` |

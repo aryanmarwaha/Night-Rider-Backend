@@ -213,6 +213,7 @@ public class RideServiceImpl implements RideService {
 
         List<RideEntity> rows = queries.discover(new RideQueries.DiscoveryFilter(
                 criteria.conversationId(),
+                criteria.organizerId(),
                 !byConversation,
                 status == null ? null : status.name(),
                 box,
@@ -238,7 +239,12 @@ public class RideServiceImpl implements RideService {
         List<String> rideStatuses = upcoming
                 ? List.of(RideStatus.SCHEDULED.name(), RideStatus.ONGOING.name())
                 : List.of(RideStatus.COMPLETED.name(), RideStatus.CANCELLED.name());
-        String participantRole = effectiveRole == MyRidesRole.ORGANIZER ? ParticipantRole.ORGANIZER.name() : ParticipantRole.RIDER.name();
+        // The organizer's own participation is always JOINED, so ALL can use the rider statuses for both roles.
+        String participantRole = switch (effectiveRole) {
+            case ORGANIZER -> ParticipantRole.ORGANIZER.name();
+            case RIDER -> ParticipantRole.RIDER.name();
+            case ALL -> null;
+        };
 
         List<RideEntity> rows = queries.forParticipant(userId, participantRole, participantStatuses, rideStatuses,
                 upcoming, after, size + 1);

@@ -9,7 +9,9 @@ import java.util.UUID;
 public enum MediaPurpose {
     RIDE_IMAGE("rides/%s/images/"),
     CONVERSATION_LOGO("conversations/%s/logo/"),
-    MESSAGE_IMAGE("conversations/%s/messages/");
+    MESSAGE_IMAGE("conversations/%s/messages/"),
+    USER_AVATAR("users/%s/avatar/"),
+    USER_COVER("users/%s/cover/");
 
     private final String prefixPattern;
 

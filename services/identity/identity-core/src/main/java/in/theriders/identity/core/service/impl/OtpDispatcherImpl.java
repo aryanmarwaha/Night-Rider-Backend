@@ -3,8 +3,8 @@ package in.theriders.identity.core.service.impl;
 import in.theriders.identity.core.model.NormalizedIdentifier;
 import in.theriders.identity.core.persistence.entity.OtpPurpose;
 import in.theriders.identity.core.service.OtpDispatcher;
-import in.theriders.notification.api.model.Notification;
-import in.theriders.notification.api.service.NotificationService;
+import in.theriders.pushnotification.api.model.Notification;
+import in.theriders.pushnotification.api.service.NotificationService;
 import java.time.Duration;
 import org.springframework.stereotype.Component;
 

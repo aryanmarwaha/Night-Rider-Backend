@@ -5,6 +5,7 @@ import in.theriders.identity.core.model.IdentifyResult;
 import in.theriders.identity.core.model.IdentifyWithOtpResult;
 import in.theriders.identity.core.model.IssuedOtp;
 import in.theriders.identity.core.service.AuthenticationService;
+import in.theriders.identity.core.service.PasswordService;
 import in.theriders.identity.core.web.dto.AuthResponse;
 import in.theriders.identity.core.web.dto.AuthenticatedUser;
 import in.theriders.identity.core.web.dto.GoogleLoginRequest;
@@ -14,6 +15,7 @@ import in.theriders.identity.core.web.dto.IdentifyWithOtpResponse;
 import in.theriders.identity.core.web.dto.OtpRequestResponse;
 import in.theriders.identity.core.web.dto.OtpVerifyRequest;
 import in.theriders.identity.core.web.dto.PasswordLoginRequest;
+import in.theriders.identity.core.web.dto.PasswordStatusResponse;
 import in.theriders.identity.core.web.dto.SetPasswordRequest;
 import in.theriders.identity.core.web.dto.Step1TokenRequest;
 import jakarta.validation.Valid;
@@ -21,6 +23,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthControllerV1 {
 
     private final AuthenticationService authService;
+    private final PasswordService passwords;
 
-    public AuthControllerV1(AuthenticationService authService) {
+    public AuthControllerV1(AuthenticationService authService, PasswordService passwords) {
         this.authService = authService;
+        this.passwords = passwords;
     }
 
     /** Step 1: identify the account and get a short-lived Step 1 token. */
@@ -88,6 +93,14 @@ public class AuthControllerV1 {
     @PostMapping("/google")
     public AuthResponse google(@Valid @RequestBody GoogleLoginRequest request) {
         return toResponse(authService.loginWithGoogle(request.idToken()));
+    }
+
+    /** Authenticated: whether the caller has a password, so Settings shows "Change" or "Set" password. */
+    @GetMapping("/password")
+    public PasswordStatusResponse passwordStatus(@AuthenticationPrincipal Jwt jwt) {
+        String subject = jwt.getSubject();
+        if (subject == null) throw new IllegalStateException("Access token has no subject");
+        return new PasswordStatusResponse(passwords.hasPassword(UUID.fromString(subject)));
     }
 
     /** Authenticated: set a first password (passwordless accounts) or change it (requires currentPassword). */

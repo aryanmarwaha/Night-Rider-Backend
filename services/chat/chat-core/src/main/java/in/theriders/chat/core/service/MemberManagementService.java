@@ -3,6 +3,7 @@ package in.theriders.chat.core.service;
 import in.theriders.chat.api.model.ConversationRole;
 import in.theriders.chat.core.model.MemberView;
 import in.theriders.platform.common.CursorPage;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,12 @@ public interface MemberManagementService {
 
     /** Ownership passes to the oldest admin (else oldest member); the last member leaving archives the conversation. */
     void leave(UUID userId, UUID conversationId);
+
+    /**
+     * Mutes the caller's pushes for this chat until {@code mutedUntil} (null unmutes; a far-future instant means
+     * "until I turn it back on"). Returns the stored value.
+     */
+    Instant mute(UUID userId, UUID conversationId, Instant mutedUntil);
 
     /** Moves the caller's read marker forward (never backwards). */
     void markRead(UUID userId, UUID conversationId, UUID lastReadMessageId);

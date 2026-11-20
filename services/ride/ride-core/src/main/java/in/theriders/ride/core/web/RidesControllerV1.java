@@ -11,6 +11,7 @@ import in.theriders.ride.core.model.MyRidesWhen;
 import in.theriders.ride.core.model.ParticipantView;
 import in.theriders.ride.core.model.RideErrors;
 import in.theriders.ride.core.model.RideSearchCriteria;
+import in.theriders.ride.core.model.RideStatsView;
 import in.theriders.ride.core.model.RideSummaryView;
 import in.theriders.ride.core.model.RideView;
 import in.theriders.ride.core.model.UpdateRideCommand;
@@ -23,6 +24,7 @@ import in.theriders.ride.core.service.RideConversationService;
 import in.theriders.ride.core.service.RideLifecycleService;
 import in.theriders.ride.core.service.RideParticipantService;
 import in.theriders.ride.core.service.RideService;
+import in.theriders.ride.core.service.RideStatsService;
 import in.theriders.ride.core.web.dto.AddRideImageRequest;
 import in.theriders.ride.core.web.dto.ConversationLinkRequest;
 import in.theriders.ride.core.web.dto.CreateRideRequest;
@@ -65,14 +67,17 @@ public class RidesControllerV1 {
     private final RideConversationService conversations;
     private final RideBookmarkService bookmarks;
     private final CoRiderService coRiders;
+    private final RideStatsService stats;
 
     public RidesControllerV1(RideService rides,
                              RideLifecycleService lifecycle,
                              RideParticipantService participants,
                              RideConversationService conversations,
                              RideBookmarkService bookmarks,
-                             CoRiderService coRiders) {
+                             CoRiderService coRiders,
+                             RideStatsService stats) {
         this.coRiders = coRiders;
+        this.stats = stats;
         this.rides = rides;
         this.lifecycle = lifecycle;
         this.participants = participants;
@@ -121,13 +126,14 @@ public class RidesControllerV1 {
                                        @RequestParam(required = false) VehicleType vehicleType,
                                        @RequestParam(required = false) RideStatus status,
                                        @RequestParam(required = false) UUID conversationId,
+                                       @RequestParam(required = false) UUID organizerId,
                                        @RequestParam(required = false) String cursor,
                                        @RequestParam(required = false) Integer limit) {
         double[] point = parseNear(near);
         return rides.search(CurrentUser.optionalId(jwt).orElse(null), new RideSearchCriteria(
                 point == null ? null : point[0],
                 point == null ? null : point[1],
-                radiusKm, from, to, vehicleType, status, conversationId, cursor, limit));
+                radiusKm, from, to, vehicleType, status, conversationId, organizerId, cursor, limit));
     }
 
     @GetMapping("/mine")
@@ -148,6 +154,13 @@ public class RidesControllerV1 {
                                       @RequestParam(required = false) UUID conversationId,
                                       @RequestParam(required = false, defaultValue = "20") int limit) {
         return coRiders.coRiders(CurrentUser.id(jwt), conversationId, limit);
+    }
+
+    /** Profile stats: yours by default, or another rider's with {@code userId} (adds {@code ridesTogether}). */
+    @GetMapping("/stats")
+    public RideStatsView stats(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID userId) {
+        UUID me = CurrentUser.id(jwt);
+        return stats.stats(me, userId != null ? userId : me);
     }
 
     @GetMapping("/bookmarked")

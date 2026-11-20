@@ -109,4 +109,8 @@ public interface ConversationMemberRepository extends JpaRepository<Conversation
     List<UUID> findMutedUserIds(@Param("conversationId") UUID conversationId,
                                 @Param("status") MemberStatus status,
                                 @Param("now") java.time.Instant now);
+
+    /** Conversations the user is a member of with {@code status}. */
+    @Query("select m.conversation.id from ConversationMemberEntity m where m.userId = :userId and m.status = :status")
+    List<UUID> findConversationIdsOfUser(@Param("userId") UUID userId, @Param("status") MemberStatus status);
 }

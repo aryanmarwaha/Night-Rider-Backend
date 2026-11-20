@@ -1,6 +1,8 @@
 package in.theriders.ride.core.persistence.repository;
 
+import in.theriders.ride.core.persistence.entity.ParticipantRole;
 import in.theriders.ride.core.persistence.entity.ParticipantStatus;
+import in.theriders.ride.core.persistence.entity.RideStatus;
 import in.theriders.ride.core.persistence.entity.RideParticipantEntity;
 import java.time.Instant;
 import java.util.Collection;
@@ -82,4 +84,12 @@ public interface RideParticipantRepository extends JpaRepository<RideParticipant
              order by x.starts_at desc, x.user_id
              limit :limit""", nativeQuery = true)
     List<CoRiderRow> findCoRiders(@Param("userId") UUID userId, @Param("limit") int limit);
+
+    /** Ids of rides in {@code rideStatuses} where the user has {@code role} and one of {@code statuses}. */
+    @Query("""
+            select p.ride.id from RideParticipantEntity p
+             where p.userId = :userId and p.role = :role and p.status in :statuses and p.ride.status in :rideStatuses""")
+    List<UUID> findRideIds(@Param("userId") UUID userId, @Param("role") ParticipantRole role,
+                           @Param("statuses") Collection<ParticipantStatus> statuses,
+                           @Param("rideStatuses") Collection<RideStatus> rideStatuses);
 }

@@ -29,6 +29,7 @@ class RideQueries {
 
     record DiscoveryFilter(
             UUID conversationId,
+            UUID organizerId,
             boolean publicOnly,
             String status,
             Box box,
@@ -45,6 +46,10 @@ class RideQueries {
         if (filter.conversationId() != null) {
             sql.append(" and r.conversation_id = :conversationId");
             params.put("conversationId", filter.conversationId());
+        }
+        if (filter.organizerId() != null) {
+            sql.append(" and r.organizer_id = :organizerId");
+            params.put("organizerId", filter.organizerId());
         }
         if (filter.status() != null) {
             sql.append(" and r.status = :status");
@@ -80,7 +85,8 @@ class RideQueries {
     }
 
     /**
-     * Rides the user takes part in with the given participant role/statuses and ride statuses.
+     * Rides the user takes part in with the given participant role/statuses and ride statuses. A null
+     * {@code participantRole} means any role (organizer and rider merged in one order).
      * {@code ascending} orders by {@code starts_at, id} ascending (upcoming) or descending (past).
      */
     List<RideEntity> forParticipant(UUID userId, String participantRole, List<String> participantStatuses,
@@ -88,11 +94,14 @@ class RideQueries {
         StringBuilder sql = new StringBuilder("""
                 select r.* from rides r
                   join ride_participants p on p.ride_id = r.id
-                 where p.user_id = :userId and p.role = :role
+                 where p.user_id = :userId
                    and p.status in (:participantStatuses) and r.status in (:rideStatuses)""");
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("userId", userId);
-        params.put("role", participantRole);
+        if (participantRole != null) {
+            sql.append(" and p.role = :role");
+            params.put("role", participantRole);
+        }
         params.put("participantStatuses", participantStatuses);
         params.put("rideStatuses", rideStatuses);
         String cmp = ascending ? ">" : "<";

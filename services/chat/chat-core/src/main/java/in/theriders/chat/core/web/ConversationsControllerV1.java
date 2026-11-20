@@ -11,6 +11,7 @@ import in.theriders.chat.core.web.dto.ChangeRoleRequest;
 import in.theriders.chat.core.web.dto.CreateConversationRequest;
 import in.theriders.chat.core.web.dto.InboxRoleFilter;
 import in.theriders.chat.core.web.dto.MarkReadRequest;
+import in.theriders.chat.core.web.dto.MyMembershipSettings;
 import in.theriders.chat.core.web.dto.UpdateConversationRequest;
 import in.theriders.chat.core.web.dto.UploadUrlRequest;
 import in.theriders.media.api.model.UploadTicket;
@@ -135,6 +136,13 @@ public class ConversationsControllerV1 {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leave(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId) {
         members.leave(CurrentUser.id(jwt), conversationId);
+    }
+
+    /** The caller's own settings for this chat. Today: {@code mutedUntil} (null unmutes). */
+    @PatchMapping("/{conversationId}/me")
+    public MyMembershipSettings updateMySettings(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId,
+                                                 @RequestBody MyMembershipSettings request) {
+        return new MyMembershipSettings(members.mute(CurrentUser.id(jwt), conversationId, request.mutedUntil()));
     }
 
     @PostMapping("/{conversationId}/read")

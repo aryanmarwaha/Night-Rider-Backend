@@ -13,8 +13,10 @@ import in.theriders.media.api.model.UploadTicket;
 import in.theriders.platform.common.CursorPage;
 import in.theriders.platform.web.CurrentUser;
 import jakarta.validation.Valid;
+
 import java.util.List;
 import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,41 +43,28 @@ public class MessagesControllerV1 {
     }
 
     @GetMapping
-    public CursorPage<MessageView> list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId,
-                                        @RequestParam(required = false) UUID before,
-                                        @RequestParam(required = false) UUID after,
-                                        @RequestParam(required = false) Integer limit) {
+    public CursorPage<MessageView> list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId, @RequestParam(required = false) UUID before, @RequestParam(required = false) UUID after, @RequestParam(required = false) Integer limit) {
         return messages.list(CurrentUser.id(jwt), conversationId, before, after, limit);
     }
 
-    /** 201 for a new message, 200 when the same {@code clientMessageId} was already sent (safe retry). */
+    /**
+     * 201 for a new message, 200 when the same {@code clientMessageId} was already sent (safe retry).
+     */
     @PostMapping
-    public ResponseEntity<MessageView> send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId,
-                                            @Valid @RequestBody SendMessageRequest request) {
+    public ResponseEntity<MessageView> send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId, @Valid @RequestBody SendMessageRequest request) {
         MessageMetadataRequest metadata = request.metadata();
-        List<MessageImageInput> images = metadata == null || metadata.images() == null ? null
-                : metadata.images().stream()
-                        .map(image -> new MessageImageInput(image.mediaKey(), image.width(), image.height()))
-                        .toList();
-        SendMessageResult result = messages.send(CurrentUser.id(jwt), conversationId, new SendMessageCommand(
-                request.clientMessageId(),
-                request.messageType(),
-                request.content(),
-                images,
-                metadata == null ? null : metadata.rideRefId(),
-                request.replyToMessageId()));
+        List<MessageImageInput> images = metadata == null || metadata.images() == null ? null : metadata.images().stream().map(image -> new MessageImageInput(image.mediaKey(), image.width(), image.height())).toList();
+        SendMessageResult result = messages.send(CurrentUser.id(jwt), conversationId, new SendMessageCommand(request.clientMessageId(), request.messageType(), request.content(), images, metadata == null ? null : metadata.rideRefId(), request.replyToMessageId()));
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.message());
     }
 
     @PostMapping("/upload-url")
-    public UploadTicket imageUploadUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId,
-                                       @Valid @RequestBody UploadUrlRequest request) {
+    public UploadTicket imageUploadUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId, @Valid @RequestBody UploadUrlRequest request) {
         return messages.createImageUpload(CurrentUser.id(jwt), conversationId, request.contentType(), request.sizeBytes());
     }
 
     @PatchMapping("/{messageId}")
-    public MessageView edit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId,
-                            @PathVariable UUID messageId, @Valid @RequestBody EditMessageRequest request) {
+    public MessageView edit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID conversationId, @PathVariable UUID messageId, @Valid @RequestBody EditMessageRequest request) {
         return messages.edit(CurrentUser.id(jwt), conversationId, messageId, request.content());
     }
 

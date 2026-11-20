@@ -216,6 +216,15 @@ public class MembershipServiceImpl implements ConversationMembershipService, Mem
 
     @Override
     @Transactional
+    public Instant mute(UUID userId, UUID conversationId, Instant mutedUntil) {
+        ConversationMemberEntity me = access.requireMember(conversationId, userId);
+        Instant value = mutedUntil == null || !mutedUntil.isAfter(clock.instant()) ? null : mutedUntil;
+        me.setMutedUntil(value);
+        return value;
+    }
+
+    @Override
+    @Transactional
     public void markRead(UUID userId, UUID conversationId, UUID lastReadMessageId) {
         ConversationMemberEntity me = access.requireMember(conversationId, userId);
         messages.findInConversation(conversationId, lastReadMessageId)

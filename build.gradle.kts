@@ -26,14 +26,15 @@ repositories {
 extra["springModulithVersion"] = "2.1.1"
 // AWS SDK v2 (S3 API for media storage: MinIO locally, any S3-compatible store in production). Not managed by Boot.
 extra["awsSdkVersion"] = "2.31.0"
-// Google service-account credentials for FCM pushes (notification-core).
+// Google service-account credentials for FCM pushes (push-notification-core).
 extra["googleAuthVersion"] = "1.43.0"
 
 // The app: wires every service's core together into one bootJar (the "monolith" deployment). Services only ever
 // see each other's -api projects; this is the one place that sees all cores.
 val serviceCores = listOf(
     ":services:user:user-core",
-    ":services:notification:notification-core",
+    ":services:push-notification:push-notification-core",
+    ":services:pull-notification:pull-notification-core",
     ":services:media:media-core",
     ":services:identity:identity-core",
     ":services:chat:chat-core",
