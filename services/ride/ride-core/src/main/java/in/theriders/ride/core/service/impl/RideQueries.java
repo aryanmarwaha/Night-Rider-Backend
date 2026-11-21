@@ -35,13 +35,45 @@ class RideQueries {
             Box box,
             Instant from,
             Instant to,
-            String vehicleType) {
+            String vehicleType,
+            /* Lower-cased LIKE patterns ("%word%", wildcards escaped); every one must match. */
+            List<String> wordPatterns,
+            Integer minMeters,
+            Integer maxMeters,
+            Integer minDurationMin,
+            Integer maxDurationMin,
+            List<String> difficulties,
+            boolean hasSpots) {
     }
 
     /** Ordered by {@code starts_at, id} ascending. */
     List<RideEntity> discover(DiscoveryFilter filter, Cursor after, int limit) {
-        StringBuilder sql = new StringBuilder("select r.* from rides r where 1 = 1");
         Map<String, Object> params = new LinkedHashMap<>();
+        StringBuilder sql = new StringBuilder("select r.* from rides r where 1 = 1");
+        appendDiscoveryWhere(sql, filter, params);
+        if (after != null) {
+            sql.append(" and (r.starts_at > :afterAt or (r.starts_at = :afterAt and r.id > :afterId))");
+            params.put("afterAt", after.sortKey());
+            params.put("afterId", after.id());
+        }
+        sql.append(" order by r.starts_at asc, r.id asc limit :limit");
+        params.put("limit", limit);
+        return run(sql.toString(), params);
+    }
+
+    /** Number of rides {@link #discover} would return across all pages, counting at most {@code cap}. */
+    int countDiscover(DiscoveryFilter filter, int cap) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        StringBuilder inner = new StringBuilder("select 1 from rides r where 1 = 1");
+        appendDiscoveryWhere(inner, filter, params);
+        inner.append(" limit :cap");
+        params.put("cap", cap);
+        Query query = entityManager.createNativeQuery("select count(*) from (" + inner + ") matches");
+        params.forEach(query::setParameter);
+        return ((Number) query.getSingleResult()).intValue();
+    }
+
+    private static void appendDiscoveryWhere(StringBuilder sql, DiscoveryFilter filter, Map<String, Object> params) {
         if (filter.publicOnly()) sql.append(" and r.visibility = 'PUBLIC'");
         if (filter.conversationId() != null) {
             sql.append(" and r.conversation_id = :conversationId");
@@ -74,14 +106,40 @@ class RideQueries {
             sql.append(" and r.vehicle_type = :vehicleType");
             params.put("vehicleType", filter.vehicleType());
         }
-        if (after != null) {
-            sql.append(" and (r.starts_at > :afterAt or (r.starts_at = :afterAt and r.id > :afterId))");
-            params.put("afterAt", after.sortKey());
-            params.put("afterId", after.id());
+        List<String> words = filter.wordPatterns() == null ? List.of() : filter.wordPatterns();
+        for (int i = 0; i < words.size(); i++) {
+            String name = "word" + i;
+            // Postgres LIKE escapes with a backslash by default; patterns arrive with % and _ escaped.
+            sql.append(" and (lower(r.title) like :").append(name)
+                    .append(" or lower(coalesce(r.description, '')) like :").append(name)
+                    .append(" or exists (select 1 from ride_waypoints w where w.ride_id = r.id and lower(coalesce(w.name, '')) like :")
+                    .append(name).append("))");
+            params.put(name, words.get(i));
         }
-        sql.append(" order by r.starts_at asc, r.id asc limit :limit");
-        params.put("limit", limit);
-        return run(sql.toString(), params);
+        if (filter.minMeters() != null) {
+            sql.append(" and r.route_distance_meters >= :minMeters");
+            params.put("minMeters", filter.minMeters());
+        }
+        if (filter.maxMeters() != null) {
+            sql.append(" and r.route_distance_meters <= :maxMeters");
+            params.put("maxMeters", filter.maxMeters());
+        }
+        String duration = "coalesce(r.estimated_duration_minutes, r.route_duration_seconds / 60)";
+        if (filter.minDurationMin() != null) {
+            sql.append(" and ").append(duration).append(" >= :minDuration");
+            params.put("minDuration", filter.minDurationMin());
+        }
+        if (filter.maxDurationMin() != null) {
+            sql.append(" and ").append(duration).append(" <= :maxDuration");
+            params.put("maxDuration", filter.maxDurationMin());
+        }
+        if (filter.difficulties() != null && !filter.difficulties().isEmpty()) {
+            sql.append(" and r.difficulty in (:difficulties)");
+            params.put("difficulties", filter.difficulties());
+        }
+        if (filter.hasSpots()) {
+            sql.append(" and (r.max_participants is null or r.participant_count < r.max_participants)");
+        }
     }
 
     /**

@@ -240,3 +240,5 @@ Optional:
 - Chat realtime uses Spring's in-memory simple broker and in-memory presence: fine for one instance only. Events aren't replayed; clients catch up over REST after reconnecting.
 - No cleanup of orphaned/unconfirmed uploads in the bucket; no auto-complete job for rides left ONGOING.
 - "Near me" ride search is a bounding box on the start point (no PostGIS).
+- Ride search (`GET /rides?q=…`, `GET /rides/count`): `RideQueries.appendDiscoveryWhere` is the one WHERE builder for both. `q` is plain `lower(...) like` per word over title, description and waypoint names (no pg_trgm yet); LIKE wildcards are escaped in `RideServiceImpl.wordPatterns`.
+- `GET /rides/mine` `when`: `UPCOMING`/`PAST` (My rides) plus `ACTIVE` (ONGOING) and `NOT_STARTED` (SCHEDULED) for the Rides tab.

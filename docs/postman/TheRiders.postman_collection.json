@@ -3210,6 +3210,161 @@
             },
             "description": "Current user's full profile."
           }
+        },
+        {
+          "name": "Search rides",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rides?q=nandi hills&vehicleType=BICYCLE&near=12.97,77.59&radiusKm=50&minKm=20&maxKm=150&difficulty=EASY&difficulty=MODERATE&hasSpots=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rides"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "nandi hills"
+                },
+                {
+                  "key": "vehicleType",
+                  "value": "BICYCLE"
+                },
+                {
+                  "key": "near",
+                  "value": "12.97,77.59"
+                },
+                {
+                  "key": "radiusKm",
+                  "value": "50"
+                },
+                {
+                  "key": "minKm",
+                  "value": "20"
+                },
+                {
+                  "key": "maxKm",
+                  "value": "150"
+                },
+                {
+                  "key": "difficulty",
+                  "value": "EASY"
+                },
+                {
+                  "key": "difficulty",
+                  "value": "MODERATE"
+                },
+                {
+                  "key": "hasSpots",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Explore routes search: every word of q must match the title, description or a waypoint name."
+          }
+        },
+        {
+          "name": "Count rides (Show N rides)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rides/count?vehicleType=MOTORCYCLE&near=12.97,77.59&radiusKm=50&maxKm=150",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rides",
+                "count"
+              ],
+              "query": [
+                {
+                  "key": "vehicleType",
+                  "value": "MOTORCYCLE"
+                },
+                {
+                  "key": "near",
+                  "value": "12.97,77.59"
+                },
+                {
+                  "key": "radiusKm",
+                  "value": "50"
+                },
+                {
+                  "key": "maxKm",
+                  "value": "150"
+                }
+              ]
+            },
+            "description": "Same filters as Search rides; returns { count, capped }."
+          }
+        },
+        {
+          "name": "My active rides",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rides/mine?role=ALL&when=ACTIVE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rides",
+                "mine"
+              ],
+              "query": [
+                {
+                  "key": "role",
+                  "value": "ALL"
+                },
+                {
+                  "key": "when",
+                  "value": "ACTIVE"
+                }
+              ]
+            },
+            "description": "Rides tab \"Active now\": ONGOING rides you organize or joined."
+          }
+        },
+        {
+          "name": "My not-started rides",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rides/mine?role=ALL&when=NOT_STARTED",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rides",
+                "mine"
+              ],
+              "query": [
+                {
+                  "key": "role",
+                  "value": "ALL"
+                },
+                {
+                  "key": "when",
+                  "value": "NOT_STARTED"
+                }
+              ]
+            },
+            "description": "Rides tab \"Your upcoming rides\": SCHEDULED rides you organize, joined or requested."
+          }
         }
       ]
     },

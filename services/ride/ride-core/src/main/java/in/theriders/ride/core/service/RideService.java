@@ -6,6 +6,7 @@ import in.theriders.ride.core.model.CreateRideCommand;
 import in.theriders.ride.core.model.CreateRideResult;
 import in.theriders.ride.core.model.MyRidesRole;
 import in.theriders.ride.core.model.MyRidesWhen;
+import in.theriders.ride.core.model.RideCountView;
 import in.theriders.ride.core.model.RideSearchCriteria;
 import in.theriders.ride.core.model.RideSummaryView;
 import in.theriders.ride.core.model.RideView;
@@ -36,6 +37,9 @@ public interface RideService {
 
     /** Public. Filtering by {@code conversationId} needs a logged-in member. */
     CursorPage<RideSummaryView> search(UUID viewerId, RideSearchCriteria criteria);
+
+    /** Number of rides {@link #search} would return (cursor and limit ignored), capped. */
+    RideCountView count(UUID viewerId, RideSearchCriteria criteria);
 
     CursorPage<RideSummaryView> mine(UUID userId, MyRidesRole role, MyRidesWhen when, String cursor, Integer limit);
 

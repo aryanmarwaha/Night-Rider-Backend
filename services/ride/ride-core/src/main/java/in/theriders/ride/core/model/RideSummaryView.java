@@ -23,6 +23,8 @@ import java.util.UUID;
  * @param isBookmarked           always false for guests
  * @param myParticipationStatus  the caller's status, or null
  * @param distanceKm             from the {@code near} point of a search, else null
+ * @param startedAt              when the organizer started it (ONGOING / COMPLETED), else null
+ * @param conversationId         the ride's crew chat, only for a caller who has JOINED (or organizes) it
  */
 public record RideSummaryView(
         UUID id,
@@ -46,5 +48,7 @@ public record RideSummaryView(
         List<RiderView> ridersPreview,
         @JsonProperty("isBookmarked") boolean isBookmarked,
         ParticipantStatus myParticipationStatus,
-        Double distanceKm) {
+        Double distanceKm,
+        Instant startedAt,
+        UUID conversationId) {
 }

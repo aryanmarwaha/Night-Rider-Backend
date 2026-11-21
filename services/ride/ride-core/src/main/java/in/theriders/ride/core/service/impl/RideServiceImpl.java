@@ -15,6 +15,7 @@ import in.theriders.ride.core.model.CreateRideResult;
 import in.theriders.ride.core.model.MyRidesRole;
 import in.theriders.ride.core.model.MyRidesWhen;
 import in.theriders.ride.core.model.RideErrors;
+import in.theriders.ride.core.model.RideCountView;
 import in.theriders.ride.core.model.RideSearchCriteria;
 import in.theriders.ride.core.model.RideSummaryView;
 import in.theriders.ride.core.model.RideView;
@@ -49,6 +50,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RideServiceImpl implements RideService {
+
+    /** Longest accepted search text, and how many of its words are used. */
+    private static final int MAX_QUERY_LENGTH = 100;
+    private static final int MAX_QUERY_WORDS = 5;
+    /** "Show N rides" counts up to this, then shows "999+". */
+    private static final int COUNT_CAP = 999;
 
     private static final Logger log = LoggerFactory.getLogger(RideServiceImpl.class);
 
@@ -204,24 +211,69 @@ public class RideServiceImpl implements RideService {
                 throw new RideErrors.ConversationNotFoundException();
             }
         }
+        List<RideEntity> rows = queries.discover(discoveryFilter(criteria), after, size + 1);
+        CursorPage<RideEntity> page = CursorPage.of(rows, size, ride -> new Cursor(ride.getStartsAt(), ride.getId()).encode());
+        return new CursorPage<>(views.toSummaries(page.items(), viewerId, criteria.nearLat(), criteria.nearLng()), page.nextCursor());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RideCountView count(UUID viewerId, RideSearchCriteria criteria) {
+        if (criteria.conversationId() != null) throw new RideErrors.InvalidSearchException("count doesn't take conversationId.");
+        int counted = queries.countDiscover(discoveryFilter(criteria), COUNT_CAP + 1);
+        return new RideCountView(Math.min(counted, COUNT_CAP), counted > COUNT_CAP);
+    }
+
+    /** Validated SQL filter for discovery / search; shared by {@link #search} and {@link #count}. */
+    private RideQueries.DiscoveryFilter discoveryFilter(RideSearchCriteria criteria) {
+        boolean byConversation = criteria.conversationId() != null;
         RideStatus status = criteria.status() != null ? criteria.status() : byConversation ? null : RideStatus.SCHEDULED;
         // Discovery of scheduled rides hides ones whose start already passed (never started), unless asked otherwise.
         Instant from = criteria.from() == null && status == RideStatus.SCHEDULED && !byConversation
                 ? clock.instant()
                 : criteria.from();
-        RideQueries.Box box = box(criteria);
-
-        List<RideEntity> rows = queries.discover(new RideQueries.DiscoveryFilter(
+        requireRange("minKm", criteria.minKm(), "maxKm", criteria.maxKm());
+        requireRange("minDurationMin", criteria.minDurationMin(), "maxDurationMin", criteria.maxDurationMin());
+        return new RideQueries.DiscoveryFilter(
                 criteria.conversationId(),
                 criteria.organizerId(),
                 !byConversation,
                 status == null ? null : status.name(),
-                box,
+                box(criteria),
                 from,
                 criteria.to(),
-                criteria.vehicleType() == null ? null : criteria.vehicleType().name()), after, size + 1);
-        CursorPage<RideEntity> page = CursorPage.of(rows, size, ride -> new Cursor(ride.getStartsAt(), ride.getId()).encode());
-        return new CursorPage<>(views.toSummaries(page.items(), viewerId, criteria.nearLat(), criteria.nearLng()), page.nextCursor());
+                criteria.vehicleType() == null ? null : criteria.vehicleType().name(),
+                wordPatterns(criteria.q()),
+                criteria.minKm() == null ? null : criteria.minKm() * 1000,
+                criteria.maxKm() == null ? null : criteria.maxKm() * 1000,
+                criteria.minDurationMin(),
+                criteria.maxDurationMin(),
+                criteria.difficulties() == null ? List.of() : criteria.difficulties().stream().map(Enum::name).distinct().toList(),
+                Boolean.TRUE.equals(criteria.hasSpots()));
+    }
+
+    /** "  Nandi  hills " → ["%nandi%", "%hills%"]; LIKE wildcards in the input are escaped. */
+    private static List<String> wordPatterns(String q) {
+        if (q == null || q.isBlank()) return List.of();
+        String trimmed = q.strip();
+        if (trimmed.length() > MAX_QUERY_LENGTH) {
+            throw new RideErrors.InvalidSearchException("q must be at most " + MAX_QUERY_LENGTH + " characters.");
+        }
+        return java.util.Arrays.stream(trimmed.toLowerCase(java.util.Locale.ROOT).split("\\s+"))
+                .filter(word -> !word.isEmpty())
+                .distinct()
+                .limit(MAX_QUERY_WORDS)
+                .map(word -> "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+                .toList();
+    }
+
+    private static void requireRange(String minName, Integer min, String maxName, Integer max) {
+        if ((min != null && min < 0) || (max != null && max < 0)) {
+            throw new RideErrors.InvalidSearchException(minName + " and " + maxName + " can't be negative.");
+        }
+        if (min != null && max != null && min > max) {
+            throw new RideErrors.InvalidSearchException(minName + " can't be more than " + maxName + ".");
+        }
     }
 
     @Override
@@ -235,10 +287,14 @@ public class RideServiceImpl implements RideService {
         List<String> participantStatuses = effectiveRole == MyRidesRole.ORGANIZER
                 ? List.of(ParticipantStatus.JOINED.name())
                 : List.of(ParticipantStatus.JOINED.name(), ParticipantStatus.PENDING.name());
-        boolean upcoming = effectiveWhen == MyRidesWhen.UPCOMING;
-        List<String> rideStatuses = upcoming
-                ? List.of(RideStatus.SCHEDULED.name(), RideStatus.ONGOING.name())
-                : List.of(RideStatus.COMPLETED.name(), RideStatus.CANCELLED.name());
+        // Everything but PAST lists soonest first.
+        boolean upcoming = effectiveWhen != MyRidesWhen.PAST;
+        List<String> rideStatuses = switch (effectiveWhen) {
+            case UPCOMING -> List.of(RideStatus.SCHEDULED.name(), RideStatus.ONGOING.name());
+            case PAST -> List.of(RideStatus.COMPLETED.name(), RideStatus.CANCELLED.name());
+            case ACTIVE -> List.of(RideStatus.ONGOING.name());
+            case NOT_STARTED -> List.of(RideStatus.SCHEDULED.name());
+        };
         // The organizer's own participation is always JOINED, so ALL can use the rider statuses for both roles.
         String participantRole = switch (effectiveRole) {
             case ORGANIZER -> ParticipantRole.ORGANIZER.name();

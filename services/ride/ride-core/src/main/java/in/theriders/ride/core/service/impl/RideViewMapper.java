@@ -10,6 +10,7 @@ import in.theriders.ride.core.model.RideView;
 import in.theriders.ride.core.model.RiderView;
 import in.theriders.ride.core.model.WaypointView;
 import in.theriders.ride.core.persistence.entity.ParticipantRole;
+import in.theriders.ride.core.persistence.entity.ParticipantStatus;
 import in.theriders.ride.core.persistence.entity.RideEntity;
 import in.theriders.ride.core.persistence.entity.RideImageEntity;
 import in.theriders.ride.core.persistence.entity.RideParticipantEntity;
@@ -143,7 +144,9 @@ class RideViewMapper {
                 context.preview(ride.getId()),
                 context.bookmarked.contains(ride.getId()),
                 me == null ? null : me.getStatus(),
-                distanceKm);
+                distanceKm,
+                ride.getStartedAt(),
+                me != null && me.getStatus() == ParticipantStatus.JOINED ? ride.getConversationId() : null);
     }
 
     // ---------------------------------------------------------------- batch loading

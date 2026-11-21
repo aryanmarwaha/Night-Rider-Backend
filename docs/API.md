@@ -965,7 +965,9 @@ If you already created a ride with the same `Idempotency-Key`, nothing new happe
   "ridersPreview": [ { "userId": "...", "displayName": "Jordan" }, { "userId": "...", "displayName": "Meera K" }, { "userId": "...", "displayName": "Arjun S" } ],
   "isBookmarked": true,
   "myParticipationStatus": null,
-  "distanceKm": null
+  "distanceKm": null,
+  "startedAt": null,
+  "conversationId": null
 }
 ```
 
@@ -980,8 +982,10 @@ If you already created a ride with the same `Idempotency-Key`, nothing new happe
 | `difficulty` | the app shows it as a pace: `EASY` Chill, `MODERATE` Steady, `HARD` Fast |
 | `isBookmarked`, `myParticipationStatus` | viewer-specific; `false` / `null` for guests |
 | `distanceKm` | only in `near` searches |
+| `startedAt` | when the organizer started the ride (`ONGOING` / `COMPLETED`), else `null` → "Started 40 min ago" |
+| `conversationId` | the crew chat, only when the caller has `JOINED` the ride or organizes it (the Rides tab's "Crew chat" button) |
 
-### 6.2 Discover — `GET /api/v1/rides` 🌐 public
+### 6.2 Discover / search — `GET /api/v1/rides` 🌐 public
 
 | Query | Meaning |
 |---|---|
@@ -991,13 +995,22 @@ If you already created a ride with the same `Idempotency-Key`, nothing new happe
 | `status` | default `SCHEDULED` |
 | `conversationId` | all rides linked to that chat, any visibility and status (needs login and membership) |
 | `organizerId` | only that rider's rides (public profile: "Upcoming rides by …") |
+| `q` | search text (max 100 chars). Every word (up to 5) must appear, case-insensitive, in the title, the description or any waypoint name (start / stops / end) |
+| `minKm`, `maxKm` | route distance range in km (inclusive) |
+| `minDurationMin`, `maxDurationMin` | duration range in minutes (organizer's estimate, else the route's driving time) |
+| `difficulty` | `EASY` / `MODERATE` / `HARD`; repeat for several (`difficulty=EASY&difficulty=MODERATE`) |
+| `hasSpots=true` | only rides with no rider cap or a free spot |
 | `cursor`, `limit` | paging (default 20, max 50) |
 
-Without `conversationId` only `PUBLIC` rides are returned. Sorted by `startsAt`, soonest first — with no filters this is the app's **"Upcoming rides"** feed. **200 OK** → `{ items: [ride summary], nextCursor }`. **Errors:** `400 INVALID_SEARCH`, `401 LOGIN_REQUIRED` (`conversationId` without a token), `404 CONVERSATION_NOT_FOUND`
+Without `conversationId` only `PUBLIC` rides are returned. Sorted by `startsAt`, soonest first. The app's **Explore routes** screen uses this endpoint. A negative range or `min > max` is `400 INVALID_SEARCH`. **200 OK** → `{ items: [ride summary], nextCursor }`. **Errors:** `400 INVALID_SEARCH`, `401 LOGIN_REQUIRED` (`conversationId` without a token), `404 CONVERSATION_NOT_FOUND`
+
+### 6.2a Count — `GET /api/v1/rides/count` 🌐 public
+
+Same filters as 6.2 except `conversationId`, `cursor` and `limit`. **200 OK** → `{ "count": 12, "capped": false }`. The count stops at 999 (`capped: true` means "999+"). Used for the "Show N rides" button.
 
 ### 6.3 My rides — `GET /api/v1/rides/mine?role=RIDER&when=UPCOMING`
 
-`role`: `ORGANIZER` (rides you created), `RIDER` (rides you joined or asked to join; default) or `ALL` (both, merged in one order — "My rides → All"). `when`: `UPCOMING` (`SCHEDULED`/`ONGOING`, soonest first; default) or `PAST` (`COMPLETED`/`CANCELLED`, latest first). **200 OK** → `{ items: [ride summary], nextCursor }`.
+`role`: `ORGANIZER` (rides you created), `RIDER` (rides you joined or asked to join; default) or `ALL` (both, merged in one order — "My rides → All"). `when`: `UPCOMING` (`SCHEDULED`/`ONGOING`, soonest first; default), `PAST` (`COMPLETED`/`CANCELLED`, latest first), `ACTIVE` (`ONGOING` only — the Rides tab's "Active now") or `NOT_STARTED` (`SCHEDULED` only — "Your upcoming rides"). **200 OK** → `{ items: [ride summary], nextCursor }`.
 
 ### 6.4 Get — `GET /api/v1/rides/{rideId}` 🌐 public
 

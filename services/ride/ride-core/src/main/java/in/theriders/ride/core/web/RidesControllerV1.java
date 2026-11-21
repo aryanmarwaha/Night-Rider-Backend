@@ -9,6 +9,7 @@ import in.theriders.ride.core.model.CreateRideResult;
 import in.theriders.ride.core.model.MyRidesRole;
 import in.theriders.ride.core.model.MyRidesWhen;
 import in.theriders.ride.core.model.ParticipantView;
+import in.theriders.ride.core.model.RideCountView;
 import in.theriders.ride.core.model.RideErrors;
 import in.theriders.ride.core.model.RideSearchCriteria;
 import in.theriders.ride.core.model.RideStatsView;
@@ -16,6 +17,7 @@ import in.theriders.ride.core.model.RideSummaryView;
 import in.theriders.ride.core.model.RideView;
 import in.theriders.ride.core.model.UpdateRideCommand;
 import in.theriders.ride.core.persistence.entity.ParticipantStatus;
+import in.theriders.ride.core.persistence.entity.RideDifficulty;
 import in.theriders.ride.core.persistence.entity.RideStatus;
 import in.theriders.ride.core.persistence.entity.VehicleType;
 import in.theriders.ride.core.service.CoRiderService;
@@ -116,7 +118,10 @@ public class RidesControllerV1 {
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.ride());
     }
 
-    /** Public discovery (guests allowed). {@code near} is "lat,lng". */
+    /**
+     * Public discovery and search (guests allowed). {@code near} is "lat,lng". {@code q} matches every word against
+     * the title, description and waypoint names; {@code difficulty} may repeat.
+     */
     @GetMapping
     public CursorPage<RideSummaryView> search(@AuthenticationPrincipal Jwt jwt,
                                        @RequestParam(required = false) String near,
@@ -127,13 +132,46 @@ public class RidesControllerV1 {
                                        @RequestParam(required = false) RideStatus status,
                                        @RequestParam(required = false) UUID conversationId,
                                        @RequestParam(required = false) UUID organizerId,
+                                       @RequestParam(required = false) String q,
+                                       @RequestParam(required = false) Integer minKm,
+                                       @RequestParam(required = false) Integer maxKm,
+                                       @RequestParam(required = false) Integer minDurationMin,
+                                       @RequestParam(required = false) Integer maxDurationMin,
+                                       @RequestParam(required = false) List<RideDifficulty> difficulty,
+                                       @RequestParam(required = false) Boolean hasSpots,
                                        @RequestParam(required = false) String cursor,
                                        @RequestParam(required = false) Integer limit) {
         double[] point = parseNear(near);
         return rides.search(CurrentUser.optionalId(jwt).orElse(null), new RideSearchCriteria(
                 point == null ? null : point[0],
                 point == null ? null : point[1],
-                radiusKm, from, to, vehicleType, status, conversationId, organizerId, cursor, limit));
+                radiusKm, from, to, vehicleType, status, conversationId, organizerId,
+                q, minKm, maxKm, minDurationMin, maxDurationMin, difficulty, hasSpots, cursor, limit));
+    }
+
+    /** How many rides the same search returns (for "Show N rides"); capped. Guests allowed. */
+    @GetMapping("/count")
+    public RideCountView count(@AuthenticationPrincipal Jwt jwt,
+                               @RequestParam(required = false) String near,
+                               @RequestParam(required = false) Double radiusKm,
+                               @RequestParam(required = false) Instant from,
+                               @RequestParam(required = false) Instant to,
+                               @RequestParam(required = false) VehicleType vehicleType,
+                               @RequestParam(required = false) RideStatus status,
+                               @RequestParam(required = false) UUID organizerId,
+                               @RequestParam(required = false) String q,
+                               @RequestParam(required = false) Integer minKm,
+                               @RequestParam(required = false) Integer maxKm,
+                               @RequestParam(required = false) Integer minDurationMin,
+                               @RequestParam(required = false) Integer maxDurationMin,
+                               @RequestParam(required = false) List<RideDifficulty> difficulty,
+                               @RequestParam(required = false) Boolean hasSpots) {
+        double[] point = parseNear(near);
+        return rides.count(CurrentUser.optionalId(jwt).orElse(null), new RideSearchCriteria(
+                point == null ? null : point[0],
+                point == null ? null : point[1],
+                radiusKm, from, to, vehicleType, status, null, organizerId,
+                q, minKm, maxKm, minDurationMin, maxDurationMin, difficulty, hasSpots, null, null));
     }
 
     @GetMapping("/mine")

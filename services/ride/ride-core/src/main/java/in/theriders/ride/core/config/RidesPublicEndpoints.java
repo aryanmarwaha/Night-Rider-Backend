@@ -17,6 +17,7 @@ public class RidesPublicEndpoints implements PublicEndpointsContributor {
     public List<PublicEndpoint> publicEndpoints() {
         return List.of(
                 new PublicEndpoint(HttpMethod.GET, "/api/v1/rides"),
+                new PublicEndpoint(HttpMethod.GET, "/api/v1/rides/count"),
                 new PublicEndpoint(HttpMethod.GET, "/api/v1/rides/{rideId:[0-9a-fA-F\\-]{36}}"));
     }
 }

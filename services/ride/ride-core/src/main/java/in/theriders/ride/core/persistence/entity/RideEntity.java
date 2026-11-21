@@ -34,7 +34,9 @@ import org.hibernate.annotations.UpdateTimestamp;
         @Index(name = "ix_rides_status_starts_at", columnList = "status, starts_at"),
         @Index(name = "ix_rides_start_location", columnList = "start_lat, start_lng"),
         @Index(name = "ix_rides_organizer", columnList = "organizer_id"),
-        @Index(name = "ix_rides_conversation", columnList = "conversation_id")},
+        @Index(name = "ix_rides_conversation", columnList = "conversation_id"),
+        @Index(name = "ix_rides_vehicle_status_starts", columnList = "vehicle_type, status, starts_at"),
+        @Index(name = "ix_rides_distance", columnList = "route_distance_meters")},
         uniqueConstraints = @UniqueConstraint(name = "uk_rides_organizer_client_request",
                 columnNames = {"organizer_id", "client_request_id"}))
 @BatchSize(size = 50)
