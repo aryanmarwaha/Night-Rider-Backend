@@ -39,6 +39,7 @@ val serviceCores = listOf(
     ":services:identity:identity-core",
     ":services:chat:chat-core",
     ":services:ride:ride-core",
+    ":services:ratings-and-review:ratings-and-review-core",
 )
 
 dependencies {

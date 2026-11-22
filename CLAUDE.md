@@ -35,6 +35,7 @@ docker compose --profile app up --build # Postgres + backend in Docker (multi-st
   | `env/identity.env` | identity, platform-web security | `THERIDERS_*_SECRET`, Google client IDs, login variant, TTLs, CORS |
   | `env/notifications.env` | push-notification | `MAIL_*`, `THERIDERS_FCM_*` |
   | `env/media.env` | `minio` container, media | `MINIO_ROOT_USER`/`_PASSWORD` (the app falls back to them), optional `THERIDERS_MEDIA_S3_*` |
+  | `env/feedback.env` (optional) | ratings-and-review | `THERIDERS_FEEDBACK_DEVELOPER_LINKEDIN_URL` (no secrets; compose passes it with `required: false`) |
 
   Spring: `application.properties` imports `env/database.env`; each service's `config/<service>.properties` imports its own env file (`identity.env`, `notifications.env`, `media.env`) (all `optional:`, so the IDE needs no run-config env vars). Compose gives each container only the files it needs via `env_file` (required; compose.yaml interpolates nothing secret, only host ports). The image never contains them (`.dockerignore` excludes `env/`; no `ARG`/`ENV` for secrets). A new service with settings gets its own `env/<service>.env.example` and imports it from its config file. Never commit `env/*.env` or print their values.
 
@@ -79,7 +80,7 @@ services/<s>/
     resources/config/<s>.properties the service's settings (imported by application.properties)
 ```
 
-Services: `user`, `push-notification`, `pull-notification`, `media`, `identity` (core only), `chat`, `ride` (core only). Java packages drop the hyphen: `in.theriders.pushnotification.*`, `in.theriders.pullnotification.*`. A service gets an `-api` project only when another service needs it.
+Services: `user`, `push-notification`, `pull-notification`, `media`, `identity` (core only), `chat`, `ride` (core only), `ratings-and-review` (core only). Java packages drop the hyphen: `in.theriders.pushnotification.*`, `in.theriders.pullnotification.*`. A service gets an `-api` project only when another service needs it.
 
 **Boundary rules (enforced by `checkServiceBoundaries` in build.gradle.kts — the build fails otherwise):**
 
@@ -111,10 +112,11 @@ Conventions:
 | `pull-notification` | The **in-app** notification feed behind the bell: templates (`pull_notification_templates` + `pull_notification_template_texts`, seeded from `pull-notification-core/src/main/resources/notifications/templates.json` on start-up), notifications (`pull_notifications`), read state and the bell/tab dots (`showBadgeOn`). Sends a welcome on `UserRegisteredEvent`, nudges phones over FCM after commit | `PullNotificationService`, `PullNotificationType`, `BadgeTarget`, `PullNotificationTemplates` |
 | `chat` | Conversations, members, messages (`PLAIN_TEXT`, `PLAIN_TEXT_WITH_IMAGES`, `RIDE`, `SYSTEM`), pins, read markers, realtime over STOMP (`/ws`) and chat push | `ConversationService`, `ConversationMembershipService`, `SystemMessageService` (+`CreateConversationCommand`, `ConversationSummary`, `ConversationRole`, `SystemMessageCommand`, `SystemEvent`); **SPI** `RideReferenceResolver` + `RideReference` |
 | `ride` | Rides: route, images, lifecycle (start/complete/cancel), participants, bookmarks, link to a conversation; lists return `RideSummaryView`, detail `RideView` (both batch-load viewer participation, bookmarks and a 3-rider preview per page) | none (implements chat's SPI `RideReferenceResolver`, contributes public endpoints) |
+| `ratings-and-review` | App feedback from riders (`app_feedback`): one updatable star rating per rider, bug reports and suggestions (10 per rider per day), and the developer contact link for the app (`GET /feedback/config`, from `THERIDERS_FEEDBACK_DEVELOPER_LINKEDIN_URL`). Deletes a rider's feedback on `UserDeactivatedEvent`; never logs feedback text | none |
 | `media` | S3-compatible object storage (MinIO locally) via presigned URLs | `MediaStorageService`, `MediaPurpose`, `UploadTicket`, `StoredMedia`, `MediaErrors` |
 | `platform-common` / `platform-web` | Tiny cross-cutting pieces only (not a service): `ApiException`, keyset paging, `TimeOrderedIds` (UUIDv7) / `GlobalExceptionHandler`, `Clock` bean, `CurrentUser`, `PublicEndpoint(sContributor)`, request security | those types |
 
-Dependency direction (core → api): **identity → user, push-notification**; **chat → user, media, push-notification**; **ride → chat** (incl. SPI)**, user, media**; **user → media** (profile photos); **push-notification → user** (listens to `UserDeactivatedEvent`); **pull-notification → user, push-notification** (registration/deletion events, FCM nudge). Any core may use `pull-notification-api` to create in-app notifications. Never the reverse, and no cycles (Gradle refuses project cycles). `media` depends on nothing but `platform`.
+Dependency direction (core → api): **identity → user, push-notification**; **chat → user, media, push-notification**; **ride → chat** (incl. SPI)**, user, media**; **user → media** (profile photos); **push-notification → user** (listens to `UserDeactivatedEvent`); **pull-notification → user, push-notification** (registration/deletion events, FCM nudge); **ratings-and-review → user** (deletion event). Any core may use `pull-notification-api` to create in-app notifications. Never the reverse, and no cycles (Gradle refuses project cycles). `media` depends on nothing but `platform`.
 
 - **chat never depends on ride.** RIDE/SYSTEM messages store only `metadata.rideRefId`; ride details are resolved live through the chat-owned SPI `chat.api.spi.RideReferenceResolver` (implemented in ride-core, one batch call per page). No resolver bean → RIDE messages can't be sent and `ride` renders as null. In a service split that implementation becomes an HTTP client.
 - **ride talks to chat only through `chat-api`**, synchronously in the same transaction: create/attach a conversation, sync members as riders join/leave (`addedToConversation` flag), post the `RIDE_LINKED` system message. Several rides may share one conversation (`rides.conversation_id` is not unique).
@@ -202,6 +204,7 @@ Configuration is split per service. `src/main/resources/application.properties` 
 | `config/media.properties` (media-core) | `theriders.media.*` | `MediaProperties` |
 | `config/chat.properties` (chat-core) | `theriders.chat.*` | `ChatProperties` |
 | `config/ride.properties` (ride-core) | `theriders.rides.*` | `RidesProperties` |
+| `config/ratings-and-review.properties` (ratings-and-review-core) | `theriders.feedback.*` (developer LinkedIn URL, daily report limit, message lengths); imports optional `env/feedback.env` | `FeedbackProperties` |
 
 Put a service's settings in its own file (add a new file to the import list for a new service); never put module settings in `application.properties`. Defaults live in the properties records via `@DefaultValue`; secrets stay `${VAR}` references without defaults.
 

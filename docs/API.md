@@ -21,6 +21,7 @@ Reference for the The Riders backend REST API, for the Android app and other cli
    - [5.14 Push devices (FCM)](#514-push-devices-fcm)
 6. [Ride endpoints](#6-ride-endpoints)
 6a. [In-app notifications](#6a-in-app-notifications)
+6b. [App feedback](#6b-app-feedback)
 7. [Errors](#7-errors)
 8. [Client integration notes](#8-client-integration-notes)
 
@@ -1170,6 +1171,23 @@ Base path `/api/v1/notifications`. 🔒 Login required. The feed behind the bell
 **Errors:** `400 INVALID_CURSOR`, `400 INVALID_BADGE_TARGET` (unknown target or `BELL`), `401 UNAUTHORIZED`
 
 A new rider gets `generic.welcome` right after registering.
+
+---
+
+## 6b. App feedback
+
+The app's **Feedback** screen: rate the app, report a bug, share a suggestion, contact the developer. Stored by the `ratings-and-review` module in `app_feedback`. Everything except `/config` needs a login.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/feedback/config` 🌐 public | **200** `{ "developerLinkedinUrl": "https://www.linkedin.com/in/…" }`; `null` = hide "Contact the developer". Set by `THERIDERS_FEEDBACK_DEVELOPER_LINKEDIN_URL` (`env/feedback.env`, optional) |
+| `GET /api/v1/feedback/rating` | **200** the caller's rating `{ "stars": 4, "comment": "…", "updatedAt": "…" }`, or all `null` before the first rating |
+| `PUT /api/v1/feedback/rating` | Body `{ "stars": 1–5, "comment"?: "≤ 1000 chars", "appVersion"?, "osVersion"?, "deviceModel"? }`. Creates or updates the caller's single rating. **200** same shape as GET |
+| `POST /api/v1/feedback/reports` | Body `{ "type": "BUG" \| "SUGGESTION", "message": "10–2000 chars", "appVersion"?, "osVersion"?, "deviceModel"? }`. **201** `{ "id", "type", "createdAt" }`. At most 10 reports per rider per 24 h |
+
+Device fields are optional (≤ 40 / 40 / 80 chars) and only help reproduce bugs. Feedback text is never logged. Deleting the account deletes the rider's feedback.
+
+**Errors:** `400 VALIDATION_FAILED` / `400 INVALID_FEEDBACK` (stars out of range, message too short or long, `type` = `RATING`), `401 UNAUTHORIZED`, `429 FEEDBACK_LIMIT`
 
 ---
 

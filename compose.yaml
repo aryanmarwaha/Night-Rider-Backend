@@ -67,6 +67,9 @@ services:
       - env/identity.env
       - env/notifications.env
       - env/media.env
+      # Optional (no secrets): developer contact link for the Feedback screen.
+      - path: env/feedback.env
+        required: false
     # Only values that must differ inside the Docker network are set here (they override the env files).
     environment:
       SERVER_PORT: 8081  # container port; the host port is APP_HOST_PORT (mapping above)

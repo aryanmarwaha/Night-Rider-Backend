@@ -3694,6 +3694,122 @@
           }
         }
       ]
+    },
+    {
+      "name": "Feedback",
+      "item": [
+        {
+          "name": "Feedback config (public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/feedback/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feedback",
+                "config"
+              ]
+            },
+            "description": "Developer contact link; null hides the button.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "My rating",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/feedback/rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feedback",
+                "rating"
+              ]
+            },
+            "description": "The caller's star rating (all null before the first)."
+          }
+        },
+        {
+          "name": "Rate the app",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/feedback/rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feedback",
+                "rating"
+              ]
+            },
+            "description": "Creates or updates the caller's single rating.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stars\": 5,\n  \"comment\": \"Love the crew chats\",\n  \"appVersion\": \"1.0 (1)\",\n  \"osVersion\": \"Android 16\",\n  \"deviceModel\": \"Pixel 8\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Report a bug",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/feedback/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feedback",
+                "reports"
+              ]
+            },
+            "description": "BUG or SUGGESTION, 10-2000 chars; 10 per rider per day.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"BUG\",\n  \"message\": \"The map doesn't load on the ride details screen.\",\n  \"appVersion\": \"1.0 (1)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [
